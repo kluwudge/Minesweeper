@@ -1,0 +1,480 @@
+import funkin.ui.MusicBeatState;
+import funkin.audio.FunkinSound;
+import funkin.graphics.FunkinSprite;
+import funkin.util.TouchUtil;
+import funkin.ui.AtlasText;
+import funkin.util.PlatformUtil;
+import funkin.ui.mainmenu.MainMenuState;
+import funkin.util.ReflectUtil;
+import funkin.save.Save;
+import funkin.util.WindowUtil;
+import flixel.math.FlxMath;
+
+import flixel.addons.display.FlxBackdrop;
+import flixel.addons.display.FlxRuntimeShader;
+import flixel.group.FlxTypedGroup;
+import flixel.FlxCamera;
+import flixel.tweens.FlxTween;
+import flixel.tweens.FlxEase;
+import flixel.util.FlxTimer;
+import openfl.filters.ShaderFilter;
+import haxe.Json;
+
+class MinesweeperState extends MusicBeatState {
+    function new() {
+        super();
+    }
+
+    // game config
+    var GRID_SIZE_X:Int = 7;
+    var GRID_SIZE_Y:Int = 7;
+    var cellSize:Float = 1.2; // the size of the sprites
+    var padding:Float = 8; // amount of pixels between cells
+    var BOMB_AMOUNT:Int = 10;
+    var pointer:Array<Int> = [0, 0];
+
+    var curDifficulty = null;
+    var difficultyList:Array<String> = ["easy", "normal", "hard"];
+    var difficultyBoards:Object = {
+        easy: { // 12
+            grid: [7, 7],
+            bombs: 10,
+            size: 1.2
+        },
+        normal: { // -12
+            grid: [9, 9],
+            bombs: 16,
+            size: 0.9
+        },
+        hard: { // -24
+            grid: [14, 10],
+            bombs: 24,
+            size: 0.76
+        }
+    }
+
+    var difficultyGroup:FlxTypedGroup;
+    var cellGroup:FlxTypedGroup; /// the group containing all cells, used for the mouse controls
+    var cellArray:Array<Array> = []; // a "GRID_SIZE_Y" dimensional array of the cells
+    var cellsLeft:Int = 0; // amount of cells left to be revealed
+    var isFistClick:Bool = true;
+    var allowInput:Bool = false;
+    var platform:String = PlatformUtil.detectHostPlatform();
+
+    var songTitle:AtlasText;
+    var artistName:AtlasText;
+
+    var cellsLeftText:AtlasText;
+    var explosionSprite:FunkinSprite;
+    var cellCam:FlxCamera;
+    var hudCam:FlxCamera;
+    var checkboardCam:FlxCamera;
+
+    var musicData;
+
+    var easyThrophy:FunkinSprite;
+    var normalThrophy:FunkinSprite;
+    var hardThrophy:FunkinSprite;
+
+    var winColors:Array<FlxColor> = [
+        0xFF808CFF,
+        0xFF80DFFF,
+        0xFF80FFD6,
+        0xFF80FF8F,
+        0xFFC9FF80,
+        0xFFFFE680,
+        0xFFFF8F80,
+        0xFFFF8096,
+        0xFFFF80E9,
+        0xFFD280FF,
+        0xFFA081FE
+    ];
+    var winText:AtlasText;
+    var loseSprite:FunkinSprite;
+    var mobileRetry:FunkinSprite;
+    var checkboard:FlxBackdrop;
+
+    var warpShader:FlxRuntimeShader;
+    var saveData:Save;
+
+    function create() {
+        super.create();
+
+        checkboardCam = new FlxCamera(); checkboardCam.bgColor = 0x0;
+        FlxG.cameras.add(checkboardCam, false);
+        cellCam = new FlxCamera(); cellCam.bgColor = 0x0;
+        FlxG.cameras.add(cellCam, false); cellCam.y = FlxG.height;
+        hudCam = new FlxCamera(); hudCam.bgColor = 0x0;
+        FlxG.cameras.add(hudCam, false);
+
+        saveData = Save.instance.getModOptions("MinesweeperKK");
+        trace('[KLUDGE] Save data: ${saveData}');
+
+        FlxG.mouse.visible = (platform != "ANDROID" && platform != "IOS");
+
+        var bg = FunkinSprite.create(0, 0, "menuDesat");
+        add(bg); bg.setGraphicSize(FlxG.width, 0); bg.updateHitbox();
+        bg.updateHitbox(); bg.color = 0xFF808090; bg.screenCenter(0x10);
+
+        warpShader = new FlxRuntimeShader(Assets.getText(Paths.frag('FNaFWarp')));
+        warpShader.setFloat("strength", 0.005 * FlxG.width);
+        checkboardCam.filters = [new ShaderFilter(warpShader)];
+
+        checkboard = new FlxBackdrop(Paths.image("minesweeper/checkerboard"), 0x11);
+        add(checkboard); checkboard.alpha = 0.3; checkboard.shader = warpShader;
+        checkboard.velocity.set(FlxG.random.float(90, 180), 80); checkboard.camera = checkboardCam;
+        flipDirection();
+
+        cellsLeftText = new AtlasText(0, FlxG.height - 80, "Tiles left: ??");
+        add(cellsLeftText); cellsLeftText.screenCenter(0x01);
+
+        cellGroup = new FlxTypedGroup();
+        add(cellGroup); cellGroup.camera = cellCam;
+
+        difficultyGroup = new FlxTypedGroup();
+        add(difficultyGroup); difficultyGroup.camera = hudCam;
+
+        for (i in 0...difficultyList.length) {
+            var diff = FunkinSprite.create(0, 0, 'minesweeper/difficulties/${difficultyList[i]}');
+            diff.setGraphicSize(220); diff.updateHitbox(); diff.screenCenter(0x01);
+            diff.y = (FlxG.height / 2 - diff.height / 2) + (diff.height + 20) * (i + 1 - (difficultyList.length - 1));
+            diff.y += FlxG.height;
+            difficultyGroup.add(diff);
+        }
+
+        new FlxTimer().start(0.5, () -> {
+            playMusic();
+            enterDifficulties();
+        });
+
+        winText = new AtlasText(0, 0, "YOU WIN!!", "bold");
+        add(winText); winText.camera = hudCam; winText.screenCenter();
+        new FlxTimer().start(0.35, () -> {
+            winText.color = winColors[FlxG.random.int(0, winColors.length - 1, [winText.color])];
+        }, 0);
+        winText.alpha = 0.001;
+
+        loseSprite = FunkinSprite.createSparrow(0, 0, "minesweeper/lose");
+        loseSprite.animation.addByPrefix("uwu", "lose... instance 1", 24, false);
+        loseSprite.animation.play("uwu"); loseSprite.screenCenter(); loseSprite.offset.y = 180;
+        add(loseSprite); loseSprite.camera = hudCam; loseSprite.alpha = 0.01;
+
+        explosionSprite = FunkinSprite.createSparrow(0, 0, "minesweeper/explosion");
+        add(explosionSprite); explosionSprite.antialiasing = false; explosionSprite.scale.set(2, 2);
+        explosionSprite.updateHitbox(); explosionSprite.animation.addByPrefix("main", "idle", 24, false);
+        explosionSprite.animation.play("main"); explosionSprite.alpha = 0.001;
+        explosionSprite.offset.set(-10, -10); explosionSprite.camera = cellCam;
+
+        songTitle = new AtlasText(0, 10, "", "bold"); add(songTitle); songTitle.camera = hudCam;
+        artistName = new AtlasText(0, 90, ""); add(artistName); artistName.camera = hudCam;
+        musicData = Json.parse(Assets.getText(Paths.json("minesweeper/minesweeperPlaylist")));
+
+        easyThrophy = FunkinSprite.create(10, FlxG.height, "minesweeper/thophy");
+        easyThrophy.setGraphicSize(84); easyThrophy.updateHitbox(); easyThrophy.color = 0xFFEDA07E;
+        add(easyThrophy); easyThrophy.y -= easyThrophy.height + 10;
+        easyThrophy.visible = saveData.beatEasy ?? false;
+
+        normalThrophy = FunkinSprite.create(easyThrophy.x + easyThrophy.width + 10, FlxG.height, "minesweeper/thophy");
+        normalThrophy.setGraphicSize(98); normalThrophy.updateHitbox(); normalThrophy.color = 0xFFEFFBFF;
+        add(normalThrophy); normalThrophy.y -= normalThrophy.height + 10;
+        normalThrophy.visible = saveData.beatNormal ?? false;
+
+        hardThrophy = FunkinSprite.create(normalThrophy.x + normalThrophy.width + 10, FlxG.height, "minesweeper/thophy");
+        hardThrophy.setGraphicSize(112); hardThrophy.updateHitbox(); hardThrophy.color = 0xFFFFF35C;
+        add(hardThrophy); hardThrophy.y -= hardThrophy.height + 10;
+        hardThrophy.visible = saveData.beatHard ?? false;
+
+        if (platform == "ANDROID" || platform == "IOS") {
+            this.addBackButton(FlxG.width - 230, FlxG.height - 200, 0xFFFFFFFF, exit, 0.7);
+
+            mobileRetry = FunkinSprite.create(0, 10, "minesweeper/restart");
+            add(mobileRetry); mobileRetry.setGraphicSize(320); mobileRetry.updateHitbox();
+            mobileRetry.x = FlxG.width - mobileRetry.width - 10; mobileRetry.alpha = 0.4;
+        }
+
+        WindowUtil.setWindowTitle("Friday Mine Sweepin'");
+        trace('[KLUDGE] Minesweeper State created!');
+    }
+
+    function flipDirection() {
+        new FlxTimer().start(FlxG.random.float(3, 20), () -> {
+            var direction = FlxMath.signOf(checkboard.velocity.x) * -1;
+            FlxTween.num(checkboard.velocity.x, FlxG.random.float(90, 180) * direction, FlxG.random.float(1, 4.5), {ease: FlxEase.quadInOut}, function(val) { checkboard.velocity.x = val; });
+            flipDirection();
+        });
+    }
+
+    function exit() {
+        WindowUtil.setWindowTitle("Friday Night Funkin'");
+        FlxG.switchState(() -> new MainMenuState());
+    }
+
+    var difficultySelect:Bool = false;
+    function enterDifficulties() {
+        for (i in 0...difficultyGroup.length) {
+            var sprite = difficultyGroup.members[i];
+            FlxTween.tween(sprite, {y: (FlxG.height / 2 - sprite.height / 2) + (sprite.height + 20) * (i + 1 - (difficultyList.length - 1))}, 0.35, {ease: FlxEase.quadOut, startDelay: 0.2 * i});
+        }
+
+        difficultySelect = true;
+        allowInput = true;
+        cellsLeftText?.set_text("Tiles left: ??");
+    }
+
+    function leaveDifficulties() {
+        for (i in 0...difficultyGroup.length) {
+            var sprite = difficultyGroup.members[i];
+            FlxTween.cancelTweensOf(sprite);
+            FlxTween.tween(sprite, {y: sprite.y + FlxG.height}, 0.35, {ease: FlxEase.quadOut});
+        }
+        difficultySelect = false;
+        allowInput = false;
+
+        new FlxTimer().start(0.5, () -> {
+            setupGame();
+        });
+    }
+
+    function setupGame() {
+        trace('[KLUDGE] Game setup initialized!');
+        cellArray = [];
+
+        for (i in cellGroup.members) i.destroy();
+        cellGroup.clear();
+
+        for (i in 0...GRID_SIZE_Y) cellArray.push([]);
+
+        for (i in 0...GRID_SIZE_X * GRID_SIZE_Y) { // create all cells
+            var row:Int = Math.floor(i / GRID_SIZE_X); // which row the cell is in
+
+            var cell = new MinesweeperCell(i % GRID_SIZE_X, row); // create sprite
+            cellGroup.add(cell); cell.scale.set(cellSize, cellSize);
+            cell.updateHitbox(); cell.onReveal = function () {cellsLeft--;}
+
+            cellArray[row].push(cell); // add cell to the cellArray
+
+            // position cell
+            var xx = ((FlxG.width - (GRID_SIZE_X * cellSize)) / 2) - 60 * cellSize;
+            var yy = FlxG.height / 2 - cell.height / 2 - (cell.height * GRID_SIZE_Y / 2);
+            cell.x = xx + (cell.width + padding) * (GRID_SIZE_X / 2 - (i % GRID_SIZE_X));
+            cell.y = yy + (cell.height + padding) * row;
+        }
+        cellsLeft = GRID_SIZE_X * GRID_SIZE_Y;
+
+        // add bombs
+        var loop:Int = 0;
+        while (loop < BOMB_AMOUNT) { // while not added any bombs
+            var curCell = cellArray[FlxG.random.int(0, GRID_SIZE_Y - 1)][FlxG.random.int(0, GRID_SIZE_X - 1)]; // pick random cell
+            
+            if (!curCell.IS_BOMB) { // if its not a bomb
+                curCell.IS_BOMB = true; // is now a bomb
+                // curCell.color = 0xFFFFA0A0;
+
+                // trace('[KLUDGE] Set cell to bomb (${curCell.GRID_X}, ${curCell.GRID_Y})');
+
+                // add to the bomb count of the cells around it
+                for (i in 0...9) { // loop 8 times (since there can be only 8 cells around us)
+                    var xx = curCell.GRID_X + (i%3 - 1); var yy = curCell.GRID_Y + (Math.floor(i/3) - 1);
+                    if (xx < 0 || yy < 0 || xx >= GRID_SIZE_X || yy >= GRID_SIZE_Y) continue; // check if coordinates are valid
+                    cellArray[yy][xx].BOMB_AMOUNT += 1;
+                }
+                
+                loop++;
+                cellsLeft--;
+            }
+        }
+
+        trace('[KLUDGE] Finished game setup!');
+        cellsLeftText.set_text('Tiles left: ${cellsLeft}');
+
+        FlxTween.tween(cellCam, {y: 0}, 0.5, {startDelay: 0.1, ease: FlxEase.quadOut, onComplete: function () {canReset = true; allowInput = true;}});
+    }
+
+    function update(elapsed) {
+        super.update(elapsed);
+
+        // if (FlxG.keys.justPressed.M) playMusic();
+
+        if (mobileRetry != null)
+            if (TouchUtil.overlapsComplex(mobileRetry) && TouchUtil.justReleased) resetGame();
+
+        if (controls.RESET_P) resetGame();
+        if (controls.BACK_P) exit();
+
+        if (!allowInput) return;
+
+        if (difficultySelect) {
+            for (i in difficultyGroup.members) {
+                i.color = 0xFFFFFFFF;
+                if (TouchUtil.overlapsComplex(i)) {
+                    i.color = 0xFFA0A0A0;
+
+                    if (TouchUtil.justReleased) {
+                        curDifficulty = difficultyList[difficultyGroup.members.indexOf(i)];
+                        var board = ReflectUtil.field(difficultyBoards, curDifficulty);
+                        GRID_SIZE_X = board.grid[0]; GRID_SIZE_Y = board.grid[1];
+                        cellSize = board.size; BOMB_AMOUNT = board.bombs;
+                        leaveDifficulties();
+                    }
+                }
+            }
+
+            return;
+        }
+
+        var hasHovered:Bool = false; // used if the player stops hovering over playfield so a cell doesnt get stuck as "selected"
+        for (i in cellGroup.members) {
+            if (TouchUtil.overlapsComplex(i, cellCam)) { // is hovering something!
+                switchHover(i);
+                hasHovered = true;
+                break; // stop the loop since you can't hover two things at once
+            }
+        }
+        if (!hasHovered) { // has not hovered
+            cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
+            pointer[0] = null;
+            return;
+        }
+
+        if (TouchUtil.justReleased) { // if pressed
+            var cell = cellArray[pointer[0]][pointer[1]];
+            if (cell.STATE != 0) return; // if it's not revealed
+            cell.reveal();
+            if (cell.IS_BOMB) {
+                gameOver(cell);
+                return;
+            }
+            if (cell.BOMB_AMOUNT == 0) { // reveal tiles around it
+                propagateCell(cell.GRID_X, cell.GRID_Y);
+            }
+            cellsLeftText.set_text('Tiles left: ${cellsLeft}');
+        }
+
+        if (FlxG.mouse.justPressedRight) { // if right click, add flag
+            var cell = cellArray[pointer[0]][pointer[1]];
+            cell.flag();
+        }
+
+        if (cellsLeft == 0) win();
+    }
+
+    var canReset:Bool = false;
+    function resetGame() {
+        if (!canReset) return;
+        canReset = false;
+        FlxTween.tween(cellCam, {y: FlxG.height}, 0.4, {ease: FlxEase.quadOut, onComplete: function () {enterDifficulties();}});
+        FlxTween.cancelTweensOf(loseSprite);
+        FlxTween.tween(loseSprite, {alpha: 0, y: loseSprite.y + loseSprite.height}, 0.6, {ease: FlxEase.sineOut});
+        FlxTween.cancelTweensOf(winText);
+        FlxTween.tween(winText, {alpha: 0, y: winText.y - winText.height * 2}, 0.6, {ease: FlxEase.sineOut});
+    }
+
+    function gameOver(cell) {
+        canReset = false;
+        cellCam.shake(0.02, 0.2);
+        FunkinSound.playOnce(Paths.sound("minesweeper/explosion"));
+        explosionSprite.alpha = 1; explosionSprite.x = cell.x; explosionSprite.y = cell.y;
+        explosionSprite.animation.play("main");
+        allowInput = false;
+        // cellsLeftText.set_text('You lose...');
+        for (i in cellGroup) {
+            if (!i.IS_BOMB) continue;
+            FlxTween.color(i, 0.35, 0xFFFFFFFF, 0xFFFFA0A0, {ease: FlxEase.circIn});
+        }
+
+        new FlxTimer().start(0.35, () -> {
+            canReset = true;
+            FlxTween.cancelTweensOf(loseSprite);
+            loseSprite.screenCenter();
+            FlxTween.tween(loseSprite, {alpha: 1}, 0.5, {ease: FlxEase.sineOut});
+            loseSprite.animation.play("uwu", true);
+        });
+    }
+
+    function win() {
+        FunkinSound.playOnce(Paths.sound("CS_confirm"));
+        allowInput = false;
+        cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
+        if (Preferences.flashingLights) hudCam.flash(0xFFFFFFFF, 0.5);
+        
+        FlxTween.cancelTweensOf(winText);
+        winText.screenCenter(); winText.y += winText.height * 2;
+        FlxTween.tween(winText, {alpha: 1, y: winText.y - winText.height * 2}, 0.4, {ease: FlxEase.sineOut});
+
+        switch (curDifficulty) {
+            case "easy":
+                saveData.beatEasy = true;
+                easyThrophy.visible = true;
+            case "normal":
+                saveData.beatNormal = true;
+                normalThrophy.visible = true;
+            case "hard":
+                saveData.beatHard = true;
+                hardThrophy.visible = true;
+        }
+
+        Save.instance.setModOptions("MinesweeperKK", saveData);
+    }
+
+    function switchHover(cell) {
+        if (pointer[0] != null) {
+            if (pointer[1] == cell.GRID_X && pointer[0] == cell.GRID_Y) return; // hovering same cell, dont do anythings
+            cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
+        }
+        pointer = [cell.GRID_Y, cell.GRID_X];
+        if (cell.STATE == 1) return; // if its revealed
+        cell.color = 0xFFA0A0A0;
+    }
+
+    function propagateCell(x, y) { // reveal all cells around x and y
+        var curCell = cellArray[y][x];
+        for (i in 0...9) {
+            var xx = curCell.GRID_X + (i%3 - 1); var yy = curCell.GRID_Y + (Math.floor(i/3) - 1);
+            if (xx < 0 || yy < 0 || xx >= GRID_SIZE_X || yy >= GRID_SIZE_Y) continue;
+            if (cellArray[yy][xx].STATE != 0) continue;
+            cellArray[yy][xx].reveal();
+
+            if (cellArray[yy][xx].BOMB_AMOUNT == 0) propagateCell(xx, yy); // if the cell is empty, reveal the cells around IT
+        }
+        cellsLeftText.set_text('Tiles left: ${cellsLeft}');
+    }
+
+    var lastSongIndex = -1;
+    var extraMusic:FunkinSound;
+    function playMusic(random:Bool = true) {
+        if (musicData == null) return;
+        extraMusic?.stop();
+        var rng = FlxG.random.int(0, musicData.songList.length - 1, [lastSongIndex]);
+        lastSongIndex = rng;
+        var music = musicData.songList[rng];
+        songTitle.set_text(music.name);
+        artistName.set_text('by ${music.artist}');
+
+        FlxTween.cancelTweensOf(songTitle);
+        songTitle.x = -songTitle.width;
+        artistName.x = -songTitle.width;
+        FlxTween.tween(songTitle, {x: 5}, 1.5, {ease: FlxEase.quadOut});
+        FlxTween.tween(songTitle, {x: -songTitle.width}, 1.5, {startDelay: 4, ease: FlxEase.quadIn});
+        FlxTween.tween(artistName, {x: 5}, 1.5, {ease: FlxEase.quadOut, startDelay: 0.5});
+        FlxTween.tween(artistName, {x: -artistName.width}, 1.5, {startDelay: 4.5, ease: FlxEase.quadIn});
+
+        FunkinSound.playMusic(music.path, {
+            startingVolume: 0,
+            overrideExisting: true,
+            restartTrack: true,
+            loop: false,
+            onComplete: playNext
+        });
+        FlxG.sound.music.fadeIn(1, 1);
+
+        if (music.extra == null) return;
+        extraMusic?.stop();
+        extraMusic = FunkinSound.playOnce(Paths.music(music.extra), 0);
+        FlxTween.num(0, 1, 1, null, function(val) { extraMusic.volume = val; extraMusic.time = FlxG.sound.music.time; });
+        extraMusic.time = FlxG.sound.music.time;
+    }
+
+    function playNext() {
+        FlxG.signals.postUpdate.addOnce(playMusic);
+    }
+}

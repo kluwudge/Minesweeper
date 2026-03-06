@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextureAtlas imagePath="cells.png">
+	<!-- Created using the Spritesheet and XML generator -->
+	<!-- https://uncertainprod.github.io/FNF-Spritesheet-XML-generator-Web -->
+	<SubTexture name="10000" x="68" y="68" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="20000" x="0" y="68" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="30000" x="136" y="68" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="40000" x="136" y="136" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="50000" x="0" y="0" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="60000" x="204" y="68" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="70000" x="204" y="0" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="80000" x="136" y="0" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="90000" x="272" y="0" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="bomb0000" x="68" y="0" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="empty0000" x="0" y="136" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="flag0000" x="68" y="136" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+	<SubTexture name="normal0000" x="204" y="136" width="68" height="68" frameX="2" frameY="2" frameWidth="64" frameHeight="64"/>
+</TextureAtlas>

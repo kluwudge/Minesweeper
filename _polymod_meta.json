@@ -1,0 +1,15 @@
+{
+    "title": "Minesweeper",
+    "description": "Type 'KABOOM' on the main menu to play!",
+    "homepage": "https://gamebanana.com/members/2186986",
+    "contributors": [
+        {
+            "name": " Kludge",
+            "role": "Coder & Artist (i did everything)",
+            "url": "https://www.youtube.com/@kludge."
+        }
+    ],
+    "api_version": "0.8.0",
+    "mod_version": "1.0.0",
+    "license": "Apache-2.0"
+}

@@ -1,0 +1,116 @@
+import funkin.modding.module.Module;
+import funkin.ui.mainmenu.MainMenuState;
+import funkin.audio.FunkinSound;
+import funkin.util.TouchUtil;
+import funkin.ui.options.OptionsState;
+import funkin.graphics.FunkinSprite;
+import funkin.util.PlatformUtil;
+
+import flixel.util.FlxTimer;
+
+class MinesweeperKaboomCode extends Module {
+    function new() {
+        super('MinesweeperKaboomCode', 100, {state: MainMenuState});
+    }
+
+    function onCreate() {
+        set_active((PlatformUtil.detectHostPlatform() != "ANDROID" && PlatformUtil.detectHostPlatform() != "IOS"));
+    }
+
+    var code = [75, 65, 66, 79, 79, 77]; // the code in ascii values
+    var codePointer:Int = 0; // the current index of the code
+
+    function onStateChangeEnd() {
+        codePointer = 0; // reset pointer if you leave the main menu
+    }
+
+    function onUpdate(ev) {
+        super.onUpdate(ev);
+
+        if (codePointer == null) return;
+        if (FlxG.keys.anyJustPressed(code)) { // check if you pressed any of the keys in the code
+            if (FlxG.keys.firstJustPressed() == code[codePointer]) { // if the current key is correct
+                codePointer++;
+
+                if (codePointer == code.length) {
+                    codePointer = null;
+                    goToMinesweeper();
+                }
+            } else codePointer = 0; // if you type it wrong, reset it
+        }
+    }
+
+    function goToMinesweeper() {
+        if (Preferences.flashingLights) FlxG.camera.flash(0xFFFFFFFF, 0.5);
+        new FlxTimer().start(0.5, () -> {
+            FlxG.sound.music.fadeOut(0.5);
+            FlxG.camera.fade(0xFF000000, 0.5);
+            new FlxTimer().start(1, () -> {
+                FlxG.switchState(() -> new MinesweeperState());
+            });
+        });
+        
+        FunkinSound.playOnce(Paths.sound("CS_confirm"));
+    }
+}
+
+class MinesweeperKaboomMobile extends Module {
+    function new() {
+        super('MinesweeperKaboomMobile', 100, {state: OptionsState});
+    }
+
+    var button:FunkinSprite;
+    var bomb:FunkinSprite;
+    function onCreate() {
+        set_active((PlatformUtil.detectHostPlatform() == "ANDROID" || PlatformUtil.detectHostPlatform() == "IOS"));
+    }
+
+    function onStateChangeEnd() {
+        bomb = FunkinSprite.create(FlxG.width - 220, FlxG.random.float(0, 280), "minesweeper/menubomb");
+        bomb.setGraphicSize(164); bomb.updateHitbox();
+    
+        button = FunkinSprite.create(10, FlxG.height - 180, "minesweeper/menubutton");
+        button.setGraphicSize(164); button.updateHitbox();
+        
+        FlxG.state.add(button);
+        FlxG.state.add(bomb);
+    }
+
+    function setVisibility(visible:Bool = true) {
+        button.visible = bomb.visible = visible;
+    }
+
+    var lastOption = "options";
+    function onUpdate() {
+        if (OptionsState.instance.optionsCodex.currentName != lastOption) {
+            lastOption = OptionsState.instance.optionsCodex.currentName;
+            setVisibility(lastOption == "options");
+        }
+
+        if (!bomb.visible) return;
+
+        if (FlxG.overlap(bomb, button)) {
+            if (TouchUtil.justPressed && TouchUtil.overlapsComplex(button)) goToMinesweeper();
+        }
+
+        if (!TouchUtil.pressed) return;
+
+        if (TouchUtil.overlapsComplex(bomb)) {
+            bomb.x += TouchUtil.touch.deltaX;
+            bomb.y += TouchUtil.touch.deltaY;
+        }
+    }
+
+    function goToMinesweeper() {
+        if (Preferences.flashingLights) FlxG.camera.flash(0xFFFFFFFF, 0.5);
+        new FlxTimer().start(0.5, () -> {
+            FlxG.sound.music.fadeOut(0.5);
+            FlxG.camera.fade(0xFF000000, 0.5);
+            new FlxTimer().start(1, () -> {
+                FlxG.switchState(() -> new MinesweeperState());
+            });
+        });
+        
+        FunkinSound.playOnce(Paths.sound("CS_confirm"));
+    }
+}
