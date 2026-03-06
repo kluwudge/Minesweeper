@@ -1,0 +1,5 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Detect haxe script language as Haxe code
+*.hxc linguist-language=Haxe

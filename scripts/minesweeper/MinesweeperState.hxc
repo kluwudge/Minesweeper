@@ -8,16 +8,18 @@ import funkin.ui.mainmenu.MainMenuState;
 import funkin.util.ReflectUtil;
 import funkin.save.Save;
 import funkin.util.WindowUtil;
-import flixel.math.FlxMath;
+import funkin.api.discord.DiscordClient;
 
 import flixel.addons.display.FlxBackdrop;
 import flixel.addons.display.FlxRuntimeShader;
+import flixel.util.FlxStringUtil;
 import flixel.group.FlxTypedGroup;
 import flixel.FlxCamera;
 import flixel.tweens.FlxTween;
 import flixel.tweens.FlxEase;
 import flixel.util.FlxTimer;
 import openfl.filters.ShaderFilter;
+import flixel.math.FlxMath;
 import haxe.Json;
 
 class MinesweeperState extends MusicBeatState {
@@ -26,19 +28,20 @@ class MinesweeperState extends MusicBeatState {
     }
 
     // game config
-    var GRID_SIZE_X:Int = 7;
+    var GRID_SIZE_X:Int = 7; // grid size
     var GRID_SIZE_Y:Int = 7;
     var cellSize:Float = 1.2; // the size of the sprites
     var padding:Float = 8; // amount of pixels between cells
     var BOMB_AMOUNT:Int = 10;
-    var pointer:Array<Int> = [0, 0];
+    var pointer:Array<Int> = [0, 0]; // which tile is currently selected
 
-    var curDifficulty = null;
+    var curDifficulty = "easy"; // difficulty the player is playing
     var difficultyList:Array<String> = ["easy", "normal", "hard"];
+    // board data for each difficulty
     var difficultyBoards:Object = {
         easy: { // 12
             grid: [7, 7],
-            bombs: 10,
+            bombs: 4,
             size: 1.2
         },
         normal: { // -12
@@ -57,15 +60,16 @@ class MinesweeperState extends MusicBeatState {
     var cellGroup:FlxTypedGroup; /// the group containing all cells, used for the mouse controls
     var cellArray:Array<Array> = []; // a "GRID_SIZE_Y" dimensional array of the cells
     var cellsLeft:Int = 0; // amount of cells left to be revealed
-    var isFistClick:Bool = true;
+    // var isFistClick:Bool = true;
     var allowInput:Bool = false;
     var platform:String = PlatformUtil.detectHostPlatform();
 
+    // for the title stuff
     var songTitle:AtlasText;
     var artistName:AtlasText;
 
-    var cellsLeftText:AtlasText;
-    var explosionSprite:FunkinSprite;
+    var cellsLeftText:AtlasText; // the "Tiles left: XX" text
+    var explosionSprite:FunkinSprite; // game over explosion
     var cellCam:FlxCamera;
     var hudCam:FlxCamera;
     var checkboardCam:FlxCamera;
@@ -192,6 +196,10 @@ class MinesweeperState extends MusicBeatState {
             mobileRetry.x = FlxG.width - mobileRetry.width - 10; mobileRetry.alpha = 0.4;
         }
 
+        DiscordClient.setPresence({
+            state: "Playing Minesweeper!",
+        });
+
         WindowUtil.setWindowTitle("Friday Mine Sweepin'");
         trace('[KLUDGE] Minesweeper State created!');
     }
@@ -219,6 +227,11 @@ class MinesweeperState extends MusicBeatState {
         difficultySelect = true;
         allowInput = true;
         cellsLeftText?.set_text("Tiles left: ??");
+
+        DiscordClient.setPresence({
+            details: "Playing Minesweeper!",
+            state: "Choosing Difficulty"
+        });
     }
 
     function leaveDifficulties() {
@@ -288,6 +301,11 @@ class MinesweeperState extends MusicBeatState {
         cellsLeftText.set_text('Tiles left: ${cellsLeft}');
 
         FlxTween.tween(cellCam, {y: 0}, 0.5, {startDelay: 0.1, ease: FlxEase.quadOut, onComplete: function () {canReset = true; allowInput = true;}});
+
+        DiscordClient.setPresence({
+            details: "Playing Minesweeper!",
+            state: 'Playing on ${FlxStringUtil.toTitleCase(curDifficulty)}'
+        });
     }
 
     function update(elapsed) {
@@ -344,7 +362,9 @@ class MinesweeperState extends MusicBeatState {
                 gameOver(cell);
                 return;
             }
+            FunkinSound.playOnce(Paths.sound("CS_hihat"), 0.1).pitch = FlxG.random.float(0.8, 1.2);
             if (cell.BOMB_AMOUNT == 0) { // reveal tiles around it
+                FunkinSound.playOnce(Paths.sound("comboSound"), 0.6);
                 propagateCell(cell.GRID_X, cell.GRID_Y);
             }
             cellsLeftText.set_text('Tiles left: ${cellsLeft}');
@@ -393,9 +413,10 @@ class MinesweeperState extends MusicBeatState {
 
     function win() {
         FunkinSound.playOnce(Paths.sound("CS_confirm"));
+        FunkinSound.playOnce(Paths.sound("tickleFight"));
         allowInput = false;
         cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
-        if (Preferences.flashingLights) hudCam.flash(0xFFFFFFFF, 0.5);
+        if (Preferences.flashingLights) hudCam.flash(0xFFFFFFFF, 0.3);
         
         FlxTween.cancelTweensOf(winText);
         winText.screenCenter(); winText.y += winText.height * 2;
