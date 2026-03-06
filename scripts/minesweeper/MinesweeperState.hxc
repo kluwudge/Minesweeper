@@ -41,7 +41,7 @@ class MinesweeperState extends MusicBeatState {
     var difficultyBoards:Object = {
         easy: { // 12
             grid: [7, 7],
-            bombs: 4,
+            bombs: 10,
             size: 1.2
         },
         normal: { // -12
