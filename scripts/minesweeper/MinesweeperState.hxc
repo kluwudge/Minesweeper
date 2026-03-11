@@ -27,6 +27,8 @@ class MinesweeperState extends MusicBeatState {
         super();
     }
 
+    static var DEBUG_MODE:Bool = true;
+
     // game config
     var GRID_SIZE_X:Int = 7; // grid size
     var GRID_SIZE_Y:Int = 7;
@@ -60,7 +62,9 @@ class MinesweeperState extends MusicBeatState {
     var cellGroup:FlxTypedGroup; /// the group containing all cells, used for the mouse controls
     var cellArray:Array<Array> = []; // a "GRID_SIZE_Y" dimensional array of the cells
     var cellsLeft:Int = 0; // amount of cells left to be revealed
-    // var isFistClick:Bool = true;
+    var flagElapsed:Float = 0; // for mobile to be able to hold to add a flag
+
+    var isFistClick:Bool = true; // make the first click always be safe
     var allowInput:Bool = false;
     var platform:String = PlatformUtil.detectHostPlatform();
 
@@ -250,6 +254,7 @@ class MinesweeperState extends MusicBeatState {
 
     function setupGame() {
         trace('[KLUDGE] Game setup initialized!');
+        isFistClick = true;
         cellArray = [];
 
         for (i in cellGroup.members) i.destroy();
@@ -277,21 +282,7 @@ class MinesweeperState extends MusicBeatState {
         // add bombs
         var loop:Int = 0;
         while (loop < BOMB_AMOUNT) { // while not added any bombs
-            var curCell = cellArray[FlxG.random.int(0, GRID_SIZE_Y - 1)][FlxG.random.int(0, GRID_SIZE_X - 1)]; // pick random cell
-            
-            if (!curCell.IS_BOMB) { // if its not a bomb
-                curCell.IS_BOMB = true; // is now a bomb
-                // curCell.color = 0xFFFFA0A0;
-
-                // trace('[KLUDGE] Set cell to bomb (${curCell.GRID_X}, ${curCell.GRID_Y})');
-
-                // add to the bomb count of the cells around it
-                for (i in 0...9) { // loop 8 times (since there can be only 8 cells around us)
-                    var xx = curCell.GRID_X + (i%3 - 1); var yy = curCell.GRID_Y + (Math.floor(i/3) - 1);
-                    if (xx < 0 || yy < 0 || xx >= GRID_SIZE_X || yy >= GRID_SIZE_Y) continue; // check if coordinates are valid
-                    cellArray[yy][xx].BOMB_AMOUNT += 1;
-                }
-                
+            if (addBomb()) {
                 loop++;
                 cellsLeft--;
             }
@@ -308,6 +299,31 @@ class MinesweeperState extends MusicBeatState {
         });
     }
 
+    function addBomb() {
+        var curCell = cellArray[FlxG.random.int(0, GRID_SIZE_Y - 1)][FlxG.random.int(0, GRID_SIZE_X - 1)]; // pick random cell
+        
+        if (curCell.STATE == 1) return false;
+
+        if (!curCell.IS_BOMB) { // if its not a bomb
+            curCell.IS_BOMB = true; // is now a bomb
+
+            if (DEBUG_MODE) {
+                trace('[KLUDGE] Set cell to bomb (${curCell.GRID_X}, ${curCell.GRID_Y})');
+
+                switchHover(curCell);
+                flagCell();
+            }
+
+            // add to the bomb count of the cells around it
+            changeBombAroundCell(curCell.GRID_X, curCell.GRID_Y);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    var voidClick:Bool = false;
     function update(elapsed) {
         super.update(elapsed);
 
@@ -345,6 +361,17 @@ class MinesweeperState extends MusicBeatState {
             if (TouchUtil.overlapsComplex(i, cellCam)) { // is hovering something!
                 switchHover(i);
                 hasHovered = true;
+
+                if (platform != "ANDROID" && platform != "IOS") break;
+                if (TouchUtil.pressed) {
+                    flagElapsed += elapsed;
+        
+                    if (flagElapsed >= 0.75) {
+                        flagCell();
+                        flagElapsed = -10;
+                        voidClick = true;
+                    }
+                } else flagElapsed = 0;
                 break; // stop the loop since you can't hover two things at once
             }
         }
@@ -355,8 +382,25 @@ class MinesweeperState extends MusicBeatState {
         }
 
         if (TouchUtil.justReleased) { // if pressed
+            if (voidClick) {
+                voidClick = false;
+                return;
+            }
             var cell = cellArray[pointer[0]][pointer[1]];
             if (cell.STATE != 0) return; // if it's not revealed
+
+            if (isFistClick) { // make the first click be safe NO MATTER WHAT
+                isFistClick = false;
+                if (cell.IS_BOMB) { // we need to move the bomb
+                    cell.IS_BOMB = false;
+                    changeBombAroundCell(cell.GRID_X, cell.GRID_Y, -1);
+
+                    while (true) {
+                        if (addBomb()) break;
+                    }
+                }
+            }
+
             cell.reveal();
             if (cell.IS_BOMB) {
                 gameOver(cell);
@@ -370,12 +414,25 @@ class MinesweeperState extends MusicBeatState {
             cellsLeftText.set_text('Tiles left: ${cellsLeft}');
         }
 
-        if (FlxG.mouse.justPressedRight) { // if right click, add flag
-            var cell = cellArray[pointer[0]][pointer[1]];
-            cell.flag();
-        }
+        if (FlxG.mouse.justPressedRight) // if right click, add flag
+            flagCell();
 
         if (cellsLeft == 0) win();
+    }
+
+    function changeBombAroundCell(xPos, yPos, ?amount:Int = 1) {
+        for (i in 0...9) { // loop 8 times (since there can be only 8 cells around us)
+            var xx = xPos + (i%3 - 1); var yy = yPos + (Math.floor(i/3) - 1);
+            if (xx < 0 || yy < 0 || xx >= GRID_SIZE_X || yy >= GRID_SIZE_Y) continue; // check if coordinates are valid
+            cellArray[yy][xx].BOMB_AMOUNT += amount;
+        }
+    }
+
+    function flagCell() {
+        var cell = cellArray[pointer[0]][pointer[1]];
+        cell.flag();
+
+        FunkinSound.playOnce(Paths.sound((cell.STATE == 2 ? "fav" : "unfav")));
     }
 
     var canReset:Bool = false;

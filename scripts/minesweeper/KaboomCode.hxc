@@ -66,6 +66,7 @@ class MinesweeperKaboomMobile extends Module {
     }
 
     function onStateChangeEnd() {
+        if (PlatformUtil.detectHostPlatform() != "ANDROID" && PlatformUtil.detectHostPlatform() != "IOS") return;
         bomb = FunkinSprite.create(FlxG.width - 220, FlxG.random.float(0, 280), "minesweeper/menubomb");
         bomb.setGraphicSize(164); bomb.updateHitbox();
     
@@ -77,11 +78,12 @@ class MinesweeperKaboomMobile extends Module {
     }
 
     function setVisibility(visible:Bool = true) {
-        button.visible = bomb.visible = visible;
+        button?.visible = bomb?.visible = visible;
     }
 
     var lastOption = "options";
     function onUpdate() {
+        if (PlatformUtil.detectHostPlatform() != "ANDROID" && PlatformUtil.detectHostPlatform() != "IOS") return;
         if (OptionsState.instance.optionsCodex.currentName != lastOption) {
             lastOption = OptionsState.instance.optionsCodex.currentName;
             setVisibility(lastOption == "options");
