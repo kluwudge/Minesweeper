@@ -20,14 +20,25 @@ import flixel.tweens.FlxEase;
 import flixel.util.FlxTimer;
 import openfl.filters.ShaderFilter;
 import flixel.math.FlxMath;
+import haxe.ds.StringMap;
 import haxe.Json;
+
+import haxe.ui.core.Screen;
+import haxe.ui.containers.windows.Window;
+import haxe.ui.containers.windows.WindowManager;
+import haxe.ui.containers.VBox;
+import haxe.ui.containers.HBox;
+import haxe.ui.components.Label;
+import haxe.ui.components.NumberStepper;
+import haxe.ui.components.HorizontalSlider;
+import haxe.ui.components.Button;
 
 class MinesweeperState extends MusicBeatState {
     function new() {
         super();
     }
 
-    static var DEBUG_MODE:Bool = true;
+    static var DEBUG_MODE:Bool = false;
 
     // game config
     var GRID_SIZE_X:Int = 7; // grid size
@@ -43,22 +54,29 @@ class MinesweeperState extends MusicBeatState {
     var difficultyBoards:Object = {
         easy: { // 12
             grid: [7, 7],
-            bombs: 10,
+            bombs: 8,
             size: 1.2
         },
         normal: { // -12
             grid: [9, 9],
-            bombs: 16,
+            bombs: 14,
             size: 0.9
         },
         hard: { // -24
             grid: [14, 10],
-            bombs: 24,
+            bombs: 28,
             size: 0.76
         }
     }
 
+    var windowManager:WindowManager = new WindowManager();
+    var debugWindow:Window;
+    var customGameData:StringMap<Components> = [];
+    var MAX_WIDTH:Int = 20;
+    var MAX_HEIGHT:Int = 10;
+
     var difficultyGroup:FlxTypedGroup;
+    var customDifficulty:FunkinSprite;
     var cellGroup:FlxTypedGroup; /// the group containing all cells, used for the mouse controls
     var cellArray:Array<Array> = []; // a "GRID_SIZE_Y" dimensional array of the cells
     var cellsLeft:Int = 0; // amount of cells left to be revealed
@@ -192,6 +210,10 @@ class MinesweeperState extends MusicBeatState {
         add(hardThrophy); hardThrophy.y -= hardThrophy.height + 10;
         hardThrophy.visible = saveData.beatHard ?? false;
 
+        customDifficulty = FunkinSprite.create(FlxG.width - 230, FlxG.height, "minesweeper/difficulties/custom");
+        customDifficulty.setGraphicSize(220); customDifficulty.updateHitbox(); customDifficulty.camera = hudCam;
+        add(customDifficulty);
+
         if (platform == "ANDROID" || platform == "IOS") {
             this.addBackButton(FlxG.width - 230, FlxG.height - 200, 0xFFFFFFFF, exit, 0.7);
 
@@ -206,6 +228,91 @@ class MinesweeperState extends MusicBeatState {
 
         WindowUtil.setWindowTitle("Friday Mine Sweepin'");
         trace('[KLUDGE] Minesweeper State created!');
+
+        createPopupWindow();
+    }
+
+    function createPopupWindow() {
+        customGameData = new StringMap();
+
+        debugWindow = new Window();
+        debugWindow.x = FlxG.width - 400;
+        debugWindow.y = FlxG.height / 2 - 100;
+        debugWindow.title = "Custom Game";
+        debugWindow.width = 300;
+        debugWindow.height = 200;
+        debugWindow.closable = false;  
+        debugWindow.minimizable = false; 
+        debugWindow.maximizable = false;
+        debugWindow.collapsable = false;
+        debugWindow.windowManager = windowManager;
+        debugWindow.camera = hudCam;
+
+        var debugBox = new VBox();
+        debugBox.layout = "absolute";
+        debugWindow.addComponent(debugBox);
+        
+        var widthBox = new HBox();
+        widthBox.percentWidth = 100;
+        debugBox.addComponent(widthBox);
+
+        var label:Label = new Label();
+        label.text = "Width";
+        label.verticalAlign = "center";
+        widthBox.addComponent(label);
+
+        var numberStepper:NumberStepper = new NumberStepper();
+        numberStepper.id = "customWidth"; numberStepper.step = 1.0;
+        numberStepper.max = MAX_WIDTH; numberStepper.min = 1;
+        numberStepper.value = GRID_SIZE_X;
+        widthBox.addComponent(numberStepper);
+        customGameData.set("customWidth", numberStepper);
+
+        var label:Label = new Label();
+        label.text = "Height";
+        label.verticalAlign = "center";
+        widthBox.addComponent(label);
+
+        var numberStepper:NumberStepper = new NumberStepper();
+        numberStepper.id = "customHeight"; numberStepper.step = 1.0;
+        numberStepper.max = MAX_HEIGHT; numberStepper.min = 1;
+        numberStepper.value = GRID_SIZE_Y;
+        widthBox.addComponent(numberStepper);
+        customGameData.set("customHeight", numberStepper);
+
+        var label:Label = new Label();
+        label.text = "\n\n\n\nBomb Amount"; // yea ik what im doing dw abt it :3
+        label.verticalAlign = "center";
+        debugBox.addComponent(label);
+
+        var widthBox = new HBox();
+        widthBox.percentWidth = 100;
+        debugBox.addComponent(widthBox);
+        
+        var bombSlider = new HorizontalSlider();
+        bombSlider.width = debugWindow.width - 90;
+        bombSlider.min = 1;
+        bombSlider.pos = BOMB_AMOUNT / (GRID_SIZE_X * GRID_SIZE_Y) * 100;
+        widthBox.addComponent(bombSlider);
+        customGameData.set("bombPercentage", bombSlider);
+
+        var percent:Label = new Label();
+        percent.text = "75%";
+        percent.verticalAlign = "center";
+        bombSlider.onChange = function(_) {
+            percent.text = '${Math.round(75 * (bombSlider.pos / 100))}%';
+        }
+        widthBox.addComponent(percent);
+
+        var button:Button = new Button();
+        button.text = "Accept";
+        debugBox.addComponent(button);
+        button.onClick = customAccept;
+
+        Screen.instance.addComponent(debugWindow);
+        debugWindow.visible = false;
+        debugWindow.active = false;
+        debugWindow.x += FlxG.width;
     }
 
     function flipDirection() {
@@ -236,6 +343,30 @@ class MinesweeperState extends MusicBeatState {
             details: "Playing Minesweeper!",
             state: "Choosing Difficulty"
         });
+
+        if (saveData.beatEasy || saveData.beatNormal || saveData.beatHard) {
+            FlxTween.tween(customDifficulty, {y: FlxG.height - 115}, 0.35, {ease: FlxEase.quadOut, startDelay: 0.2});
+        }
+    }
+
+    function customAccept() {
+        trace('[KLUDGE] Custom game selected!');
+
+        GRID_SIZE_X = customGameData.get("customWidth").pos;
+        GRID_SIZE_Y = customGameData.get("customHeight").pos;
+
+        if (GRID_SIZE_Y > 7 && GRID_SIZE_Y < 10 || GRID_SIZE_X > 13 && GRID_SIZE_X < 15)
+            cellSize = 0.9;
+        else if (GRID_SIZE_Y >= 10 || GRID_SIZE_X >= 15)
+            cellSize = 0.74;
+
+        // calculate bomb amount
+        var bombamt = customGameData.get("bombPercentage").pos / 100; // 0 - 1
+        bombamt *= 0.75; // max of 75% of cells can be bombs
+        BOMB_AMOUNT = Math.floor((GRID_SIZE_X * GRID_SIZE_Y) * bombamt); // rounding down should fix if the game has 2 cells (keyword: SHOULD)
+        if (BOMB_AMOUNT == 0) BOMB_AMOUNT += 1; // make sure there's at least one bomb
+
+        leaveDifficulties();
     }
 
     function leaveDifficulties() {
@@ -244,6 +375,10 @@ class MinesweeperState extends MusicBeatState {
             FlxTween.cancelTweensOf(sprite);
             FlxTween.tween(sprite, {y: sprite.y + FlxG.height}, 0.35, {ease: FlxEase.quadOut});
         }
+
+        FlxTween.tween(customDifficulty, {y: FlxG.height}, 0.35, {ease: FlxEase.quadOut});
+
+        showCustomWindow(false);
         difficultySelect = false;
         allowInput = false;
 
@@ -252,8 +387,17 @@ class MinesweeperState extends MusicBeatState {
         });
     }
 
+    function showCustomWindow(show:Bool) {
+        if (debugWindow.visible == show) return; // its already show / hidden
+
+        debugWindow.visible = show;
+        debugWindow.active = show;
+        debugWindow.x += (show ? -FlxG.width : FlxG.width);
+    }
+
     function setupGame() {
         trace('[KLUDGE] Game setup initialized!');
+        trace('[KLUDGE] Creating board of width $GRID_SIZE_X and height of $GRID_SIZE_Y with $BOMB_AMOUNT bombs.');
         isFistClick = true;
         cellArray = [];
 
@@ -338,6 +482,15 @@ class MinesweeperState extends MusicBeatState {
         if (!allowInput) return;
 
         if (difficultySelect) {
+            customDifficulty.color = 0xFFFFFFFF;
+            if (TouchUtil.overlapsComplex(customDifficulty)) {
+                customDifficulty.color = 0xFFA0A0A0;
+
+                if (TouchUtil.justReleased) {
+                    showCustomWindow(true);
+                }
+            }
+
             for (i in difficultyGroup.members) {
                 i.color = 0xFFFFFFFF;
                 if (TouchUtil.overlapsComplex(i)) {

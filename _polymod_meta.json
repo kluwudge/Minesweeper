@@ -1,4 +1,5 @@
 {
+    "id": "kludge.Minesweeper",
     "title": "Minesweeper",
     "description": "Type 'KABOOM' on the main menu to play!",
     "homepage": "https://github.com/kluwudge/Minesweeper",
