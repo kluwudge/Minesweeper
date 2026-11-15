@@ -1,31 +1,36 @@
-import funkin.ui.MusicBeatState;
-import funkin.audio.FunkinSound;
-import funkin.graphics.FunkinSprite;
-import funkin.util.TouchUtil;
-import funkin.ui.AtlasText;
-import funkin.util.PlatformUtil;
-import funkin.ui.mainmenu.MainMenuState;
-import funkin.util.ReflectUtil;
-import funkin.save.Save;
-import funkin.util.WindowUtil;
-import funkin.api.discord.DiscordClient;
-import funkin.input.Cursor;
-import funkin.input.CursorMode;
+package minesweeper.state;
 
 import flixel.addons.display.FlxBackdrop;
 import flixel.addons.display.FlxRuntimeShader;
-import flixel.util.FlxStringUtil;
-import flixel.group.FlxTypedGroup;
 import flixel.FlxCamera;
-import flixel.tweens.FlxTween;
-import flixel.tweens.FlxEase;
-import flixel.util.FlxTimer;
-import openfl.filters.ShaderFilter;
+import flixel.group.FlxTypedGroup;
 import flixel.math.FlxMath;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
+import flixel.util.FlxStringUtil;
+import flixel.util.FlxTimer;
+import funkin.api.discord.DiscordClient;
+import funkin.audio.FunkinSound;
+import funkin.graphics.FunkinSprite;
+import funkin.input.Cursor;
+import funkin.input.CursorMode;
+import funkin.save.Save;
+import funkin.ui.AtlasText;
+import funkin.ui.FullScreenScaleMode;
+import funkin.ui.mainmenu.MainMenuState;
+import funkin.ui.MusicBeatState;
+import funkin.ui.quickpanel.QuickPanelState;
+using funkin.util.AnsiUtil;
+import funkin.util.plugins.SidePanelPlugin;
+import funkin.util.ReflectUtil;
+import funkin.util.TouchUtil;
+import funkin.util.WindowUtil;
+import openfl.filters.ShaderFilter;
 import haxe.ds.StringMap;
 import haxe.Json;
 
 // haxe ui doesnt exist on mobile :<
+// will probably finish this at some point
 #if !mobile
 import haxe.ui.core.Screen;
 import haxe.ui.containers.windows.Window;
@@ -37,12 +42,61 @@ import haxe.ui.components.NumberStepper;
 import haxe.ui.components.HorizontalSlider;
 import haxe.ui.components.Button;
 #end
-import funkin.util.plugins.SidePanelPlugin;
-import funkin.ui.quickpanel.QuickPanelState;
 
 class MinesweeperState extends MusicBeatState {
-    function new() {
+    public function new() {
         super();
+    }
+
+    public static function queryAssets(type:AssetType):Array<AssetPath>
+    {
+        var results:Array<AssetPath> = [];
+
+        switch (type)
+        {
+            case 'IMAGE':
+                results = [
+                    Paths.image('gameplay/minesweeper/sprites/cells'),
+                    Paths.image('gameplay/minesweeper/sprites/checkerboard'),
+                    Paths.image('gameplay/minesweeper/sprites/explosion'),
+                    Paths.image('gameplay/minesweeper/sprites/lose'),
+                    Paths.image('gameplay/minesweeper/sprites/restart'),
+                    Paths.image('gameplay/minesweeper/sprites/thophy'),
+                    Paths.image('gameplay/minesweeper/sprites/difficulties/easy'),
+                    Paths.image('gameplay/minesweeper/sprites/difficulties/normal'),
+                    Paths.image('gameplay/minesweeper/sprites/difficulties/hard'),
+                    Paths.image('gameplay/minesweeper/sprites/difficulties/custom')
+                ];
+            case 'XML':
+                results = [
+                    Paths.xml('gameplay/minesweeper/sprites/cells'),
+                    Paths.xml('gameplay/minesweeper/sprites/explosion'),
+                    Paths.xml('gameplay/minesweeper/sprites/lose')
+                ];
+            case 'SOUND':
+                results = [
+                    Paths.sound('gameplay/minesweeper/comboSound'),
+                    Paths.sound('gameplay/minesweeper/explosion'),
+                    Paths.sound('gameplay/playable-characters/bf/results/sounds/results-perfect/tickle-fight'),
+                    Paths.sound('ui/character-select/sounds/confirm'),
+                    Paths.sound('ui/character-select/sounds/hihat'),
+                    Paths.sound('ui/freeplay/sounds/favorite'),
+                    Paths.sound('ui/freeplay/sounds/unfavorite')
+                ];
+
+                // cache the music
+                var music = Json.parse(Assets.getText(Paths.json('gameplay/minesweeper/playlist')));
+                for (i in music.songList)
+                {
+                    results.push(Paths.music(i.path));
+                }
+            case 'SHADER':
+                results = [Paths.frag('gameplay/minesweeper/FNaFWarp')];
+            default:
+                // do nothing
+        }
+
+        return results;
     }
 
     static var DEBUG_MODE:Bool = false;
@@ -76,9 +130,9 @@ class MinesweeperState extends MusicBeatState {
         }
     }
 
-    var windowManager:WindowManager = new WindowManager();
+    // var windowManager:WindowManager = new WindowManager();
     var debugWindow:Window;
-    var customGameData:StringMap<Components> = [];
+    // var customGameData:StringMap<Components> = [];
     var MAX_WIDTH:Int = 20;
     var MAX_HEIGHT:Int = 10;
 
@@ -91,7 +145,6 @@ class MinesweeperState extends MusicBeatState {
 
     var isFistClick:Bool = true; // make the first click always be safe
     var allowInput:Bool = false;
-    var platform:String = PlatformUtil.detectHostPlatform();
 
     // for the title stuff
     var songTitle:AtlasText;
@@ -135,13 +188,8 @@ class MinesweeperState extends MusicBeatState {
         super.create();
 
         FlxG.signals.postUpdate.addOnce(function () {
-            for (i in FlxG.plugins.list) {
-                if (Std.isOfType(i, SidePanelPlugin)) {
-                    sidePanel = i.panelState;
-                    sidePanel.repositionSide(true); // flip the mod panel to the right
-                    break;
-                }
-            }
+            // grab panel state!
+            sidePanel = SidePanelPlugin.instance.panelState;
         });
 
         Cursor.set_cursorMode(CursorMode.Default);
@@ -154,19 +202,19 @@ class MinesweeperState extends MusicBeatState {
         FlxG.cameras.add(hudCam, false);
 
         saveData = Save.instance.getModOptions("MinesweeperKK");
-        trace('[KLUDGE] Save data: ${saveData}');
+        log('Save data: ${saveData}');
 
-        FlxG.mouse.visible = (platform != "ANDROID" && platform != "IOS");
+        FlxG.mouse.visible = #if mobile false #else true #end;
 
         var bg = FunkinSprite.create(0, 0, "menuDesat");
         add(bg); bg.setGraphicSize(FlxG.width, 0); bg.updateHitbox();
         bg.updateHitbox(); bg.color = 0xFF808090; bg.screenCenter(0x10);
 
-        warpShader = new FlxRuntimeShader(Assets.getText(Paths.frag('FNaFWarp')));
+        warpShader = new FlxRuntimeShader(Assets.getText(Paths.frag('gameplay/minesweeper/FNaFWarp')));
         warpShader.setFloat("strength", 0.005 * FlxG.width);
         checkboardCam.filters = [new ShaderFilter(warpShader)];
 
-        checkboard = new FlxBackdrop(Paths.image("minesweeper/checkerboard"), 0x11);
+        checkboard = new FlxBackdrop(Paths.image("gameplay/minesweeper/sprites/checkerboard"), 0x11);
         add(checkboard); checkboard.alpha = 0.3; checkboard.shader = warpShader;
         checkboard.velocity.set(FlxG.random.float(90, 180), 80); checkboard.camera = checkboardCam;
         flipDirection();
@@ -181,7 +229,7 @@ class MinesweeperState extends MusicBeatState {
         add(difficultyGroup); difficultyGroup.camera = hudCam;
 
         for (i in 0...difficultyList.length) {
-            var diff = FunkinSprite.create(0, 0, 'minesweeper/difficulties/${difficultyList[i]}');
+            var diff = FunkinSprite.create(0, 0, 'gameplay/minesweeper/sprites/difficulties/${difficultyList[i]}');
             diff.setGraphicSize(220); diff.updateHitbox(); diff.screenCenter(0x01);
             diff.y = (FlxG.height / 2 - diff.height / 2) + (diff.height + 20) * (i + 1 - (difficultyList.length - 1));
             diff.y += FlxG.height;
@@ -200,12 +248,12 @@ class MinesweeperState extends MusicBeatState {
         }, 0);
         winText.alpha = 0.001;
 
-        loseSprite = FunkinSprite.createSparrow(0, 0, "minesweeper/lose");
+        loseSprite = FunkinSprite.createSparrow(0, 0, "gameplay/minesweeper/sprites/lose");
         loseSprite.animation.addByPrefix("uwu", "lose... instance 1", 24, false);
         loseSprite.animation.play("uwu"); loseSprite.screenCenter(); loseSprite.offset.y = 180;
         add(loseSprite); loseSprite.camera = hudCam; loseSprite.alpha = 0.01;
 
-        explosionSprite = FunkinSprite.createSparrow(0, 0, "minesweeper/explosion");
+        explosionSprite = FunkinSprite.createSparrow(0, 0, "gameplay/minesweeper/sprites/explosion");
         add(explosionSprite); explosionSprite.antialiasing = false; explosionSprite.scale.set(2, 2);
         explosionSprite.updateHitbox(); explosionSprite.animation.addByPrefix("main", "idle", 24, false);
         explosionSprite.animation.play("main"); explosionSprite.alpha = 0.001;
@@ -213,47 +261,48 @@ class MinesweeperState extends MusicBeatState {
 
         songTitle = new AtlasText(0, 10, "", "bold"); add(songTitle); songTitle.camera = hudCam;
         artistName = new AtlasText(0, 90, ""); add(artistName); artistName.camera = hudCam;
-        musicData = Json.parse(Assets.getText(Paths.json("minesweeper/minesweeperPlaylist")));
+        musicData = Json.parse(Assets.getText(Paths.json("gameplay/minesweeper/playlist")));
 
-        easyThrophy = FunkinSprite.create(10, FlxG.height, "minesweeper/thophy");
+        easyThrophy = FunkinSprite.create(10, FlxG.height, "gameplay/minesweeper/sprites/thophy");
         easyThrophy.setGraphicSize(84); easyThrophy.updateHitbox(); easyThrophy.color = 0xFFEDA07E;
         add(easyThrophy); easyThrophy.y -= easyThrophy.height + 10;
         easyThrophy.visible = saveData.beatEasy ?? false;
 
-        normalThrophy = FunkinSprite.create(easyThrophy.x + easyThrophy.width + 10, FlxG.height, "minesweeper/thophy");
+        normalThrophy = FunkinSprite.create(easyThrophy.x + easyThrophy.width + 10, FlxG.height, "gameplay/minesweeper/sprites/thophy");
         normalThrophy.setGraphicSize(98); normalThrophy.updateHitbox(); normalThrophy.color = 0xFFEFFBFF;
         add(normalThrophy); normalThrophy.y -= normalThrophy.height + 10;
         normalThrophy.visible = saveData.beatNormal ?? false;
 
-        hardThrophy = FunkinSprite.create(normalThrophy.x + normalThrophy.width + 10, FlxG.height, "minesweeper/thophy");
+        hardThrophy = FunkinSprite.create(normalThrophy.x + normalThrophy.width + 10, FlxG.height, "gameplay/minesweeper/sprites/thophy");
         hardThrophy.setGraphicSize(112); hardThrophy.updateHitbox(); hardThrophy.color = 0xFFFFF35C;
         add(hardThrophy); hardThrophy.y -= hardThrophy.height + 10;
         hardThrophy.visible = saveData.beatHard ?? false;
 
         #if !mobile
-        customDifficulty = FunkinSprite.create(FlxG.width - 230, FlxG.height, "minesweeper/difficulties/custom");
-        customDifficulty.setGraphicSize(220); customDifficulty.updateHitbox(); customDifficulty.camera = hudCam;
-        add(customDifficulty);
+        // customDifficulty = FunkinSprite.create(FlxG.width - 230, FlxG.height, "gameplay/minesweeper/sprites/difficulties/custom");
+        // customDifficulty.setGraphicSize(220); customDifficulty.updateHitbox(); customDifficulty.camera = hudCam;
+        // add(customDifficulty);
 
-        createPopupWindow();
+        // createPopupWindow();
         #end
 
-        if (platform == "ANDROID" || platform == "IOS") {
-            this.addBackButton(FlxG.width - 230, FlxG.height - 200, 0xFFFFFFFF, exit, 0.7);
+        #if mobile
+        this.addBackButton(FlxG.width - 230, FlxG.height - 200, 0xFFFFFFFF, exit, 0.7);
 
-            mobileRetry = FunkinSprite.create(0, 10, "minesweeper/restart");
-            add(mobileRetry); mobileRetry.setGraphicSize(320); mobileRetry.updateHitbox();
-            mobileRetry.x = FlxG.width - mobileRetry.width - 10; mobileRetry.alpha = 0.4;
-        }
+        mobileRetry = FunkinSprite.create(0, 10, "gameplay/minesweeper/sprites/restart");
+        add(mobileRetry); mobileRetry.setGraphicSize(320); mobileRetry.updateHitbox();
+        mobileRetry.x = FlxG.width - mobileRetry.width - 10; mobileRetry.alpha = 0.4;
+        #end
 
         DiscordClient.setPresence({
             state: "Playing Minesweeper!",
         });
 
         WindowUtil.setWindowTitle("Friday Mine Sweepin'");
-        trace('[KLUDGE] Minesweeper State created!');
+        log('Minesweeper State created!');
     }
 
+    /*
     function createPopupWindow() {
         customGameData = new StringMap();
 
@@ -336,6 +385,7 @@ class MinesweeperState extends MusicBeatState {
         debugWindow.active = false;
         debugWindow.x += FlxG.width;
     }
+    */
 
     function flipDirection() {
         new FlxTimer().start(FlxG.random.float(3, 20), () -> {
@@ -366,18 +416,26 @@ class MinesweeperState extends MusicBeatState {
             state: "Choosing Difficulty"
         });
 
-        if (saveData.beatEasy || saveData.beatNormal || saveData.beatHard) {
-            FlxTween.tween(customDifficulty, {y: FlxG.height - 115}, 0.35, {ease: FlxEase.quadOut, startDelay: 0.2});
+        if (customDifficulty != null)
+        {
+            if (saveData.beatEasy || saveData.beatNormal || saveData.beatHard) {
+                FlxTween.tween(customDifficulty, {y: FlxG.height - 115}, 0.35, {ease: FlxEase.quadOut, startDelay: 0.2});
+            }
         }
         
+        FlxTween.tween(easyThrophy, {y: FlxG.height - easyThrophy.height - 10}, 0.5, {ease: FlxEase.backInOut});
+        FlxTween.tween(normalThrophy, {y: FlxG.height - normalThrophy.height - 10}, 0.5, {startDelay: 0.15, ease: FlxEase.backInOut});
+        FlxTween.tween(hardThrophy, {y: FlxG.height - hardThrophy.height - 10}, 0.5, {startDelay: 0.3, ease: FlxEase.backInOut});
+        // re-enable side panel if it's disabled!
         if (sidePanel.active) return;
         FlxTween.cancelTweensOf(sidePanel.panelCam);
         FlxTween.tween(sidePanel.panelCam, {alpha: 1.0}, 0.5, {ease: FlxEase.quadOut});
-        sidePanel.active = true; sidePanel.panel.lock = false;
+        sidePanel.active = true;
+        sidePanel.allowOpen = true;
     }
 
     function customAccept() {
-        trace('[KLUDGE] Custom game selected!');
+        log('Custom game selected!');
 
         GRID_SIZE_X = customGameData.get("customWidth").pos;
         GRID_SIZE_Y = customGameData.get("customHeight").pos;
@@ -403,7 +461,10 @@ class MinesweeperState extends MusicBeatState {
             FlxTween.tween(sprite, {y: sprite.y + FlxG.height}, 0.35, {ease: FlxEase.quadOut});
         }
 
-        FlxTween.tween(customDifficulty, {y: FlxG.height}, 0.35, {ease: FlxEase.quadOut});
+        if (customDifficulty != null)
+        {
+            FlxTween.tween(customDifficulty, {y: FlxG.height}, 0.35, {ease: FlxEase.quadOut});
+        }
 
         showCustomWindow(false);
         difficultySelect = false;
@@ -412,9 +473,17 @@ class MinesweeperState extends MusicBeatState {
         new FlxTimer().start(0.5, () -> {
             setupGame();
         });
+        
+        // we stop the side panel from being open here, so the player can't softlock themselves by opening it while it transitions
+        sidePanel.allowOpen = false;
+
+        FlxTween.tween(easyThrophy, {y: FlxG.height}, 0.5, {ease: FlxEase.backInOut});
+        FlxTween.tween(normalThrophy, {y: FlxG.height}, 0.5, {startDelay: 0.15, ease: FlxEase.backInOut});
+        FlxTween.tween(hardThrophy, {y: FlxG.height}, 0.5, {startDelay: 0.3, ease: FlxEase.backInOut});
     }
 
     function showCustomWindow(show:Bool) {
+        if (debugWindow == null) return;
         if (debugWindow.visible == show) return; // its already show / hidden
 
         debugWindow.visible = show;
@@ -423,11 +492,11 @@ class MinesweeperState extends MusicBeatState {
     }
 
     function setupGame() {
+        // hide the button!! (+ turn off update so the "press tab to open" doesn't pop up)
         FlxTween.tween(sidePanel.panelCam, {alpha: 0.0}, 0.5, {ease: FlxEase.quadOut});
-        sidePanel.panel.closePanel();
-        sidePanel.active = false; sidePanel.panel.lock = true;
-        trace('[KLUDGE] Game setup initialized!');
-        trace('[KLUDGE] Creating board of width $GRID_SIZE_X and height of $GRID_SIZE_Y with $BOMB_AMOUNT bombs.');
+        sidePanel.active = false;
+        log('Game setup initialized!');
+        log('Creating board of width $GRID_SIZE_X and height of $GRID_SIZE_Y with $BOMB_AMOUNT bombs.');
         isFistClick = true;
         cellArray = [];
 
@@ -462,7 +531,7 @@ class MinesweeperState extends MusicBeatState {
             }
         }
 
-        trace('[KLUDGE] Finished game setup!');
+        log('Finished game setup!');
         cellsLeftText.set_text('Tiles left: ${cellsLeft}');
 
         FlxTween.tween(cellCam, {y: 0}, 0.5, {startDelay: 0.1, ease: FlxEase.quadOut, onComplete: function () {canReset = true; allowInput = true;}});
@@ -482,7 +551,7 @@ class MinesweeperState extends MusicBeatState {
             curCell.IS_BOMB = true; // is now a bomb
 
             if (DEBUG_MODE) {
-                trace('[KLUDGE] Set cell to bomb (${curCell.GRID_X}, ${curCell.GRID_Y})');
+                log('Set cell to bomb (${curCell.GRID_X}, ${curCell.GRID_Y})');
 
                 switchHover(curCell);
                 flagCell();
@@ -512,14 +581,17 @@ class MinesweeperState extends MusicBeatState {
         if (!allowInput) return;
 
         if (difficultySelect) {
-            customDifficulty.color = 0xFFFFFFFF;
             Cursor.set_cursorMode(CursorMode.Default);
-            if (TouchUtil.overlapsComplex(customDifficulty)) {
-                Cursor.set_cursorMode(CursorMode.Pointer);
-                customDifficulty.color = 0xFFA0A0A0;
+            if (customDifficulty != null)
+            {
+                customDifficulty.color = 0xFFFFFFFF;
+                if (TouchUtil.overlapsComplex(customDifficulty)) {
+                    Cursor.set_cursorMode(CursorMode.Pointer);
+                    customDifficulty.color = 0xFFA0A0A0;
 
-                if (TouchUtil.justReleased) {
-                    showCustomWindow(true);
+                    if (TouchUtil.justReleased) {
+                        showCustomWindow(true);
+                    }
                 }
             }
 
@@ -549,7 +621,7 @@ class MinesweeperState extends MusicBeatState {
                 switchHover(i);
                 hasHovered = true;
 
-                if (platform != "ANDROID" && platform != "IOS") break;
+                #if !mobile break; #end
                 if (TouchUtil.pressed) {
                     flagElapsed += elapsed;
         
@@ -564,7 +636,7 @@ class MinesweeperState extends MusicBeatState {
         }
         if (!hasHovered) { // has not hovered
             Cursor.set_cursorMode(CursorMode.Default);
-            cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
+            cellArray[pointer[0]][pointer[1]]?.color = 0xFFFFFFFF;
             pointer[0] = null;
             return;
         }
@@ -594,9 +666,9 @@ class MinesweeperState extends MusicBeatState {
                 gameOver(cell);
                 return;
             }
-            FunkinSound.playOnce(Paths.sound("CS_hihat"), 0.1).pitch = FlxG.random.float(0.8, 1.2);
+            FunkinSound.playOnce(Paths.sound('ui/character-select/sounds/hihat'), 0.1).pitch = FlxG.random.float(0.8, 1.2);
             if (cell.BOMB_AMOUNT == 0) { // reveal tiles around it
-                FunkinSound.playOnce(Paths.sound("minesweeper/comboSound"), 0.6);
+                FunkinSound.playOnce(Paths.sound("gameplay/minesweeper/comboSound"), 0.6);
                 propagateCell(cell.GRID_X, cell.GRID_Y);
             }
             cellsLeftText.set_text('Tiles left: ${cellsLeft}');
@@ -620,7 +692,7 @@ class MinesweeperState extends MusicBeatState {
         var cell = cellArray[pointer[0]][pointer[1]];
         cell.flag();
 
-        FunkinSound.playOnce(Paths.sound((cell.STATE == 2 ? "fav" : "unfav")));
+        FunkinSound.playOnce(Paths.sound('ui/freeplay/sounds/${(cell.STATE == 2 ? "favorite" : "unfavorite")}'));
     }
 
     var canReset:Bool = false;
@@ -638,7 +710,7 @@ class MinesweeperState extends MusicBeatState {
         Cursor.set_cursorMode(CursorMode.Default);
         canReset = false;
         cellCam.shake(0.02, 0.2);
-        FunkinSound.playOnce(Paths.sound("minesweeper/explosion"));
+        FunkinSound.playOnce(Paths.sound("gameplay/minesweeper/explosion"));
         explosionSprite.alpha = 1; explosionSprite.x = cell.x; explosionSprite.y = cell.y;
         explosionSprite.animation.play("main");
         allowInput = false;
@@ -659,8 +731,8 @@ class MinesweeperState extends MusicBeatState {
 
     function win() {
         Cursor.set_cursorMode(CursorMode.Default);
-        FunkinSound.playOnce(Paths.sound("CS_confirm"));
-        FunkinSound.playOnce(Paths.sound("tickleFight"));
+        FunkinSound.playOnce(Paths.sound('ui/character-select/sounds/confirm'));
+        FunkinSound.playOnce(Paths.sound('gameplay/playable-characters/bf/results/sounds/results-perfect/tickle-fight'));
         allowInput = false;
         cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
         if (Preferences.flashingLights) hudCam.flash(0xFFFFFFFF, 0.3);
@@ -685,7 +757,7 @@ class MinesweeperState extends MusicBeatState {
     }
 
     function switchHover(cell) {
-        if (pointer[0] != null) {
+        if (pointer[0] != null && pointer[1] != null) {
             if (pointer[1] == cell.GRID_X && pointer[0] == cell.GRID_Y) return; // hovering same cell, dont do anythings
             cellArray[pointer[0]][pointer[1]].color = 0xFFFFFFFF;
         }
@@ -724,9 +796,10 @@ class MinesweeperState extends MusicBeatState {
         FlxTween.cancelTweensOf(songTitle);
         songTitle.x = -songTitle.width;
         artistName.x = -songTitle.width;
-        FlxTween.tween(songTitle, {x: 5}, 1.5, {ease: FlxEase.quadOut});
+        var cameraCutout:Float = FullScreenScaleMode.notchSize.x;
+        FlxTween.tween(songTitle, {x: 5 + cameraCutout}, 1.5, {ease: FlxEase.quadOut});
         FlxTween.tween(songTitle, {x: -songTitle.width}, 1.5, {startDelay: 4, ease: FlxEase.quadIn});
-        FlxTween.tween(artistName, {x: 5}, 1.5, {ease: FlxEase.quadOut, startDelay: 0.5});
+        FlxTween.tween(artistName, {x: 5 + cameraCutout}, 1.5, {ease: FlxEase.quadOut, startDelay: 0.5});
         FlxTween.tween(artistName, {x: -artistName.width}, 1.5, {startDelay: 4.5, ease: FlxEase.quadIn});
 
         FunkinSound.playMusic(music.path, {
@@ -747,5 +820,10 @@ class MinesweeperState extends MusicBeatState {
 
     function playNext() {
         FlxG.signals.postUpdate.addOnce(playMusic);
+    }
+
+    static function log(message:String)
+    {
+        trace('${' KLUDGE '.bold().bg_purple()} $message');
     }
 }
