@@ -2,50 +2,69 @@ package minesweeper.state.objects;
 
 import funkin.graphics.FunkinSprite;
 
-class MinesweeperCell extends FunkinSprite {
-    var STATE:Int = 0; // if the cell is revealed, hidden or is a flag
-    var BOMB_AMOUNT:Int = 0; // amount of bombs surrounding this cell
-    var IS_BOMB:Bool = false; // if the cell is a bomb or not
+class MinesweeperCell extends FunkinSprite
+{
+  var STATE:Int = 0; // if the cell is revealed, hidden or is a flag
+  var BOMB_AMOUNT:Int = 0; // amount of bombs surrounding this cell
+  var IS_BOMB:Bool = false; // if the cell is a bomb or not
+  // the position of this cell inside of the cellArray
+  var GRID_X:Int;
+  var GRID_Y:Int;
+  var onReveal:Dynamic;
 
-    // the position of this cell inside of the cellArray
-    var GRID_X:Int;
-    var GRID_Y:Int;
-    var onReveal:Dynamic;
+  public function new(xx:Int, yy:Int)
+  {
+    super();
 
-    public function new(xx:Int, yy:Int) {
-        super();
+    GRID_X = xx;
+    GRID_Y = yy;
 
-        GRID_X = xx; GRID_Y = yy;
+    loadSparrow('gameplay/minesweeper/sprites/cells');
 
-        loadSparrow('gameplay/minesweeper/sprites/cells');
+    for (i in [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "bomb",
+      "empty",
+      "flag",
+      "normal"
+    ]) animation.addByPrefix(i, i);
+    animation.play("normal");
+    active = false;
+  }
 
-        for (i in ["1", "2", "3", "4", "5", "6", "7", "8", "9", "bomb", "empty", "flag", "normal"]) animation.addByPrefix(i, i);
-        animation.play("normal");
-        active = false;
+  function reveal()
+  {
+    if (STATE != 0) return; // if it's revealed or flagged, skip it
+
+    if (IS_BOMB) animation.play("bomb");
+    else if (BOMB_AMOUNT == 0) animation.play("empty");
+    else
+      animation.play(BOMB_AMOUNT);
+
+    onReveal();
+
+    STATE = 1;
+  }
+
+  function flag()
+  {
+    if (STATE == 2)
+    {
+      animation.play("normal");
+      STATE = 0;
     }
-
-    function reveal() {
-        if (STATE != 0) return; // if it's revealed or flagged, skip it
-
-        if (IS_BOMB)
-            animation.play("bomb");
-        else if (BOMB_AMOUNT == 0)
-            animation.play("empty");
-        else
-            animation.play(BOMB_AMOUNT);
-
-        onReveal();
-
-        STATE = 1;
+    else if (STATE == 0)
+    {
+      animation.play("flag");
+      STATE = 2;
     }
-
-    function flag() {
-        if (STATE == 2) {
-            animation.play("normal");
-            STATE = 0;
-        } else if (STATE == 0) {
-            animation.play("flag");
-            STATE = 2;
-        }
-    }
+  }
 }

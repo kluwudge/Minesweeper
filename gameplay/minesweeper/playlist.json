@@ -1,45 +1,45 @@
 {
-    "songList": [
-        {
-            "path": "chartEditorLoop",
-            "name": "Artistic Expression",
-            "artist": "Kawai Sprite"
-        },
-        {
-            "path": "girlfriendsRingtone",
-            "name": "Girlfriend's Song",
-            "artist": "Saruky"
-        },
-        {
-            "path": "freeplayRandom",
-            "name": "Random!",
-            "artist": "Kawai Sprite"
-        },
-        {
-            "path": "resultsSHIT-pico",
-            "name": "Up In Flames",
-            "artist": "Kawai Sprite"
-        },
-        {
-            "path": "resultsSHIT",
-            "name": "Bluu Song",
-            "artist":"Kawai Sprite"
-        },
-        {
-            "path": "breakfast-pico",
-            "name": "Pause Menu (Pico)",
-            "artist": "Kawai Sprite"
-        },
-        {
-            "path": "offsetsLoop",
-            "name": "Syncobation",
-            "artist": "Kawai Sprite"
-        },
-        {
-            "path": "offsetsLoop",
-            "name": "Syncobation (Offset)",
-            "artist": "Kawai Sprite",
-            "extra": "offsetsLoop/drumsLoop"
-        }
-    ]
+  "songList": [
+    {
+      "path": "chartEditorLoop",
+      "name": "Artistic Expression",
+      "artist": "Kawai Sprite"
+    },
+    {
+      "path": "girlfriendsRingtone",
+      "name": "Girlfriend's Song",
+      "artist": "Saruky"
+    },
+    {
+      "path": "freeplayRandom",
+      "name": "Random!",
+      "artist": "Kawai Sprite"
+    },
+    {
+      "path": "resultsSHIT-pico",
+      "name": "Up In Flames",
+      "artist": "Kawai Sprite"
+    },
+    {
+      "path": "resultsSHIT",
+      "name": "Bluu Song",
+      "artist": "Kawai Sprite"
+    },
+    {
+      "path": "breakfast-pico",
+      "name": "Pause Menu (Pico)",
+      "artist": "Kawai Sprite"
+    },
+    {
+      "path": "offsetsLoop",
+      "name": "Syncobation",
+      "artist": "Kawai Sprite"
+    },
+    {
+      "path": "offsetsLoop",
+      "name": "Syncobation (Offset)",
+      "artist": "Kawai Sprite",
+      "extra": "offsetsLoop/drumsLoop"
+    }
+  ]
 }
